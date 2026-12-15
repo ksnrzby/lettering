@@ -147,13 +147,24 @@ const letter=new THREE.Mesh(new THREE.BufferGeometry(),mat(v.lc));scene.add(lett
 const plate=new THREE.Mesh(new THREE.BufferGeometry(),mat(v.fc));plate.visible=false;scene.add(plate);
 const fgroup=new THREE.Group();scene.add(fgroup);let svg=null,lit=null;
 const pat=new THREE.Mesh(new THREE.BufferGeometry(),mat(v.pc));pat.visible=false;scene.add(pat);
-const maxP=()=>v.shell?v.front-.4:6;
+const maxP=()=>v.shell?v.front-.4:Math.max(6,v.D-1.6),maxPi=it=>it.src&&it.h?Math.max(.5,Math.min(maxP(),it.h-.6)):maxP();
 const bmesh=new THREE.Mesh(new THREE.BufferGeometry(),mat(v.bc));bmesh.visible=false;scene.add(bmesh);
 const faceTop=()=>v.D-v.rcs,embed=it=>v.rel?0:it.P,olT=it=>it.ol?it.ot:0,baseOf=it=>it.src?(it.sil||it.paths):it.paths;
 function ringPaths(it){if(!it.ol||!it.paths.length)return[];if(it.tag)return clipLocal(it,paths(tree(it.bgp,CL.ClipType.ctDifference,it.paths)));const b=baseOf(it);return clipLocal(it,paths(tree(off(b,it.oo),CL.ClipType.ctDifference,v.rel?b:off(b,it.clr))))}
 const itemArea=it=>it.tag?(it.bgp.length?it.bgp:it.paths):it.ol?off(baseOf(it),it.oo):baseOf(it);
-function initItem(it){it.rmesh=new THREE.Mesh(new THREE.BufferGeometry(),mat(it.oc));it.rmesh.visible=false;it.mesh.add(it.rmesh)}
-function updRing(it){const m=it.rmesh;m.visible=false;if(!it.ol)return;const g=geo(ringPaths(it),it.ot);if(!g)return;
+function initItem(it){it.rmesh=new THREE.Mesh(new THREE.BufferGeometry(),mat(it.oc));it.rmesh.visible=false;it.mesh.add(it.rmesh);it.fmesh=new THREE.Mesh(new THREE.BufferGeometry(),mat('#ffffff'));it.fmesh.visible=false;it.mesh.add(it.fmesh)}
+function framePaths(it){if(!it.tag||!it.fr||!it.bgp||!it.bgp.length)return[];
+  const g=it.fg??1.8,w=it.fw??1,band=(a,b)=>paths(tree(off(it.bgp,-a),CL.ClipType.ctDifference,off(it.bgp,-b)));let out=[];
+  if(it.fr=='rim')out=band(g,g+w);
+  else if(it.fr=='dbl')out=paths(tree(band(g,g+w),CL.ClipType.ctUnion,band(g+w*2,g+w*3)));
+  else if(it.fr=='inlay')out=off(it.bgp,-g);
+  else if(it.fr=='pearl'){const ds=[];for(const p of off(it.bgp,-(g+w/2)))for(const[x,y]of along(p.map(q=>[q.X/S,q.Y/S]),w*3.2))ds.push(mm2P(circ(x,y,w*.8,14)));out=ds.length?paths(tree(ds)):[]}
+  if(out.length&&it.paths.length)out=paths(tree(out,CL.ClipType.ctDifference,off(it.paths,.5)));
+  return out.length?clipLocal(it,out):[]}
+function updFrame(it){const m=it.fmesh;if(!m)return;m.visible=false;if(!it.tag||!it.ol||!it.fr)return;const g=geo(framePaths(it),it.ft??.8);if(!g)return;
+  m.geometry.dispose();m.geometry=g;m.material.color.set(it.fc||'#ffffff');m.position.z=embed(it)+it.ot;m.visible=true}
+function updRing(it){updRing0(it);updFrame(it)}
+function updRing0(it){const m=it.rmesh;m.visible=false;if(!it.ol)return;const g=geo(ringPaths(it),it.ot);if(!g)return;
   m.geometry.dispose();m.geometry=g;m.material.color.set(it.oc);m.position.z=embed(it);m.visible=true}
 const worldPaths=(it,P)=>{const a=it.mesh.rotation.z,ca=Math.cos(a),sa=Math.sin(a),px=it.mesh.position.x*S,py=it.mesh.position.y*S;
   return P.map(c=>c.map(p=>({X:Math.round(p.X*ca-p.Y*sa+px),Y:Math.round(p.X*sa+p.Y*ca+py)})))};
@@ -361,7 +372,7 @@ function buildModel(it){
   const g=it.src.clone();g.rotateX(it.ox*Math.PI/2);g.rotateY(it.oy*Math.PI/2);g.computeBoundingBox();
   const b=g.boundingBox,w=Math.max(b.max.x-b.min.x,b.max.y-b.min.y,1e-6);
   g.translate(-(b.min.x+b.max.x)/2,-(b.min.y+b.max.y)/2,-b.min.z);const sc=it.size/w;g.scale(sc,sc,sc);
-  it.h=(b.max.z-b.min.z)*sc;it.P=Math.min(it.P,maxP(),it.h*.8);it.paths=footprint(g,it.P);it.sil=footprint(g,1e9);it.mg=g;
+  it.h=(b.max.z-b.min.z)*sc;it.P=Math.min(it.P,maxPi(it));it.paths=footprint(g,it.P);it.sil=footprint(g,1e9);it.mg=g;
   it.mesh.geometry.dispose();it.mesh.geometry=g.clone();it.mesh.rotation.z=it.rot*Math.PI/180;it.mesh.position.z=faceTop()-embed(it);updRing(it);laterB();
 }
 const idb=()=>new Promise((res,rej)=>{const q=indexedDB.open('pismena',3);q.onupgradeneeded=()=>{const d=q.result;if(!d.objectStoreNames.contains('dec'))d.createObjectStore('dec',{keyPath:'id',autoIncrement:true});if(!d.objectStoreNames.contains('designs'))d.createObjectStore('designs',{keyPath:'name'});if(!d.objectStoreNames.contains('udeco'))d.createObjectStore('udeco',{keyPath:'k'})};q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});
@@ -385,7 +396,7 @@ function addModel(g,name){
   const m=document.getElementById('msg');if(m)m.textContent=`Načteno: ${g.attributes.position.count/3|0} trojúhelníků. Pokud je model otočený špatně, použij tlačítka Otočit.`;
 }
 const TG=[['date','Datum','15. 3. 2024'],['time','Čas','14:35'],['weight','Váha','3 450 g'],['height','Výška','51 cm']];
-const SHP=[['none','Bez pozadí'],['rect','Zaoblený obdélník'],['oval','Ovál'],['circle','Kruh'],['heart','Srdce'],['cloud','Obláček'],['cal','Kalendář'],['clock','Hodiny'],['scale','Váha'],['ruler','Metr']];
+const SHP=[['none','Bez pozadí'],['rect','Zaoblený obdélník'],['oval','Ovál'],['circle','Kruh'],['heart','Srdce'],['cloud','Obláček'],['cal','Kalendář'],['clock','Hodiny'],['scale','Váha'],['ruler','Metr'],['ribbon','Stuha'],['scallop','Vlnitý odznak'],['badge','Pečeť'],['arch','Oblouk'],['scroll','Svitek'],['tag','Visačka'],['bear','Medvídek'],['bunny','Zajíček'],['flower','Květina'],['ticket','Lístek'],['wave','Vlny'],['shield','Štít']];
 const mm2P=pts=>{const q=pts.map(([x,y])=>({X:Math.round(x*S),Y:Math.round(y*S)}));if(!CL.Clipper.Orientation(q))q.reverse();return q};
 /* ---------- sady dekorací: vrstvené, plochý zadek ---------- */
 const K=60,DEKO=[],DCATS=['Vesmír','Moře','Příroda','Děti','Znamení'];
@@ -631,6 +642,7 @@ const UDUI=()=>`<button id="udup" class="wide" style="margin-top:0">Nahrát SVG 
 ${R('udth','Práh tmavosti (0 = auto)',0,255,UD.th)}<label class="chk"><input type="checkbox" id="udinv" ${UD.inv?'checked':''}> Negativ (tvarem je světlé místo)</label>
 <label class="chk"><input type="checkbox" id="udrz" ${UD.raised?'checked':''}> Další barvy jako vystouplé detaily na podkladu</label>
 <p class="note">Nejlépe fungují černé tvary na bílém nebo průhledném pozadí. SVG si zachová své barvy (nejvýš 5). Nastavení platí pro další nahrání. Hotová dekorace se uloží v tomto zařízení a je i v uloženém návrhu.</p><div id="msg"></div>`;
+const along=(pts,sp)=>{const o=[];let c=0;for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);let t=c;while(t<L){o.push([a[0]+(b[0]-a[0])*t/L,a[1]+(b[1]-a[1])*t/L]);t+=sp}c=t-L}return o};
 function shapePaths(it){
   const sh=it.shape;if(!sh||sh=='none'||!it.paths.length)return[];
   const f=it.paths.flat(),xs=f.map(p=>p.X/S),ys=f.map(p=>p.Y/S),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
@@ -660,6 +672,27 @@ function shapePaths(it){
     const n=Math.floor(W/3.2),holes=[];
     for(let i=1;i<n;i++){const x=cx-W/2+i*(W/n),len=i%5==0?4.2:2.4;holes.push(rc(x-.5,y0-1,x+.5,y0+len))}
     return D2(U,holes)}
+  const Pg=pts=>mm2P(pts),rr=(x0,y0,x1,y1,r)=>off([rc(x0+r,y0+r,x1-r,y1-r)],r);
+  if(sh=='ribbon'){const W=w+2*p+2,Hh=h+2*p,t=Math.min(8,W*.18),d=Hh*.28;let U=[rc(cx-W/2,cy-Hh/2,cx+W/2,cy+Hh/2)];
+    for(const sg of[-1,1]){const xi=cx+sg*(W/2-1),xo=cx+sg*(W/2+t),yb=cy-Hh/2-d,yt=cy+Hh/2-d;U=U2(U,[Pg([[xi,yb],[xo,yb],[xo-sg*t*.4,(yb+yt)/2],[xo,yt],[xi,yt]])])}
+    return U}
+  if(sh=='scallop'){const W=w+2*p,Hh=h+2*p,r0=Math.min(Hh*.18,3);let U=[rc(cx-W/2,cy-Hh/2,cx+W/2,cy+Hh/2)];
+    for(const[x,y]of along([[cx-W/2,cy-Hh/2],[cx+W/2,cy-Hh/2],[cx+W/2,cy+Hh/2],[cx-W/2,cy+Hh/2]],r0*1.7))U=U2(U,[mm2P(circ(x,y,r0,20))]);return U}
+  if(sh=='badge'){const rx=w/2*1.3+p+2,ry=h/2*1.7+p+2,n=28;return off([Pg(Array.from({length:n*2},(_,i)=>{const t=i/(n*2)*6.2832,k=i%2?.9:1;return[cx+rx*k*Math.cos(t),cy+ry*k*Math.sin(t)]}))],.5)}
+  if(sh=='arch'){const W=w+2*p+2,Hh=h+2*p,ra=Hh*.6;return U2([rc(cx-W/2,cy-Hh/2,cx+W/2,cy+Hh/2)],[Pg(ell(cx,cy+Hh/2,W/2,ra,64).filter(q=>q[1]>=cy+Hh/2-1e-6))])}
+  if(sh=='scroll'){const W=w+2*p+6,Hh=h+2*p;let U=[rc(cx-W/2+3,cy-Hh/2+1.2,cx+W/2-3,cy+Hh/2-1.2)];
+    for(const sg of[-1,1]){const xc=cx+sg*(W/2-2.6);U=U2(U,rr(xc-2.6,cy-Hh/2-1.5,xc+2.6,cy+Hh/2+1.5,2.6))}return U}
+  if(sh=='tag'){const W=w+2*p+7,Hh=h+2*p,c=Math.min(Hh*.55,6);
+    return D2(off([Pg([[cx-W/2+c,cy+Hh/2],[cx+W/2,cy+Hh/2],[cx+W/2,cy-Hh/2],[cx-W/2+c,cy-Hh/2],[cx-W/2,cy]])],1),[mm2P(circ(cx-W/2+2.8,cy,1.4,24))])}
+  if(sh=='bear'){const rx=w/2*1.3+p,ry=h/2*1.5+p;return U2([Pg(ell(cx,cy,rx,ry,64))],[mm2P(circ(cx-rx*.68,cy+ry*.82,ry*.42,32)),mm2P(circ(cx+rx*.68,cy+ry*.82,ry*.42,32))])}
+  if(sh=='bunny'){const rx=w/2*1.3+p,ry=h/2*1.5+p,el=ry*.8;return U2([Pg(ell(cx,cy,rx,ry,64))],[Pg(ell(cx-rx*.45,cy+ry+el*.55,ry*.4,el,32)),Pg(ell(cx+rx*.45,cy+ry+el*.55,ry*.4,el,32))])}
+  if(sh=='flower'){const rx=w/2*1.25+p,ry=h/2*1.6+p;let U=[Pg(ell(cx,cy,rx,ry,96))];
+    for(const[x,y]of along(ell(cx,cy,rx,ry,96),ry*.85))U=U2(U,[mm2P(circ(x,y,ry*.5,24))]);return U}
+  if(sh=='ticket'){const W=w+2*p+6,Hh=h+2*p;let U=off([rc(cx-W/2+1,cy-Hh/2+1,cx+W/2-1,cy+Hh/2-1)],1);
+    for(const sg of[-1,1])U=D2(U,[mm2P(circ(cx+sg*W/2,cy,Math.min(2.6,Hh*.25),24))]);return U}
+  if(sh=='wave'){const W=w+2*p+2,Hh=h+2*p,am=Math.min(1.6,Hh*.12),k=Math.max(3,Math.round(W/7)),N=k*16,top=[],bot=[];
+    for(let i=0;i<=N;i++){const t=i/N,x=cx-W/2+W*t,sv=am*Math.sin(t*k*6.2832);top.push([x,cy+Hh/2+sv]);bot.push([x,cy-Hh/2+sv])}return[Pg([...top,...bot.reverse()])]}
+  if(sh=='shield'){const W=w+2*p+2,Hh=h+2*p,t=Hh*.55;return off([Pg([[cx-W/2,cy+Hh/2],[cx+W/2,cy+Hh/2],[cx+W/2,cy-Hh/2+t*.3],[cx,cy-Hh/2-t],[cx-W/2,cy-Hh/2+t*.3]])],1)}
   return[]}
 function buildTag(it){const fn=fcache[it.font]||fcache[v.nf];it.paths=textPaths(fn,it.text||' ',it.size,false);it.bgp=shapePaths(it);it.ol=it.bgp.length?1:0;it.paths=clipLocal(it,it.paths);it.bgp=clipLocal(it,it.bgp)}
 function buildItem(it){
@@ -677,7 +710,7 @@ function addItem(kind,x=0,y=0){
 }
 async function addTag(key){
   const d=TG.find(t=>t[0]==key),n=items.filter(i=>i.tag).length;
-  const it={id:++uid,kind:'Štítek',tag:key,label:d[1],text:v.tx[key],font:v.nf,shape:{date:'cal',time:'clock',weight:'scale',height:'ruler'}[key],pad:3,size:12,rot:0,T:2,P:1.5,clr:.2,ol:1,oo:3,ot:1.5,oc:'#ffd9e0',color:'#5b4636',mesh:new THREE.Mesh(new THREE.BufferGeometry(),mat('#5b4636'))};
+  const it={id:++uid,kind:'Štítek',tag:key,label:d[1],text:v.tx[key],font:v.nf,shape:{date:'cal',time:'clock',weight:'scale',height:'ruler'}[key],pad:3,size:12,rot:0,T:2,P:1.5,clr:.2,ol:1,oo:3,ot:1.5,oc:'#ffd9e0',fr:'rim',fc:'#ffffff',fg:1.8,fw:1,ft:.8,color:'#5b4636',mesh:new THREE.Mesh(new THREE.BufferGeometry(),mat('#5b4636'))};
   v['tf'+it.id]=it.font;it.mesh.position.set(n%2?30:-30,-35-Math.floor(n/2)*30,0);scene.add(it.mesh);initItem(it);items.push(it);buildItem(it);select(it)}
 function removeTag(key){const it=items.find(i=>i.tag==key);if(!it)return;scene.remove(it.mesh);items.splice(items.indexOf(it),1);select(items[0]||null);laterB()}
 function select(it){sel=it;items.forEach(i=>i.mesh.traverse(m=>{if(m.material&&m.material.emissive)m.material.emissive.set(i===it?0x223344:0x000000)}));panel()}
@@ -730,11 +763,11 @@ function left(){
 }
 const DECUI=it=>it.cols.map((c,i)=>`<label><span>Barva ${i+1}</span><input type="color" id="dc${i}" value="${c}"></label>`).join('')+R('dz','Tloušťka detailů (mm)',.6,3,it.dz,.2)+`<label><span>Profil</span><select id="dprof"><option value="0" ${it.dome?'':'selected'}>Plochý</option><option value="1" ${it.dome?'selected':''}>Zaoblený (3D)</option></select></label>`;
 const OLUI=it=>`<label class="chk"><input type="checkbox" id="ol" ${it.ol?'checked':''}> Obrys (podklad pod dílem)</label>${it.ol?R('oo','Odsazení (mm)',1,12,it.oo,.5)+R('ot','Tloušťka (mm)',.6,6,it.ot,.2)+`<label><span>Barva</span><input type="color" id="oc" value="${it.oc}"></label>`:''}`;
-const TAGUI=it=>`<label><span>Text</span><input type="text" id="ttx" value="${it.text}"></label>${pk('tf'+it.id)}<label><span>Pozadí</span><select id="tsh">${SHP.map(([k,l])=>`<option value="${k}" ${it.shape==k?'selected':''}>${l}</option>`).join('')}</select></label>${it.shape!='none'?R('tpd','Okraj (mm)',1,15,it.pad,.5)+R('ot','Tloušťka pozadí (mm)',.6,6,it.ot,.2)+`<label><span>Barva pozadí</span><input type="color" id="oc" value="${it.oc}"></label>`:''}`;
+const TAGUI=it=>`<label><span>Text</span><input type="text" id="ttx" value="${it.text}"></label>${pk('tf'+it.id)}<label><span>Pozadí</span><select id="tsh">${SHP.map(([k,l])=>`<option value="${k}" ${it.shape==k?'selected':''}>${l}</option>`).join('')}</select></label>${it.shape!='none'?R('tpd','Okraj (mm)',1,15,it.pad,.5)+R('ot','Tloušťka pozadí (mm)',.6,6,it.ot,.2)+`<label><span>Barva pozadí</span><input type="color" id="oc" value="${it.oc}"></label>`+`<label><span>Zdobení</span><select id="tfr">${[['','Bez zdobení'],['rim','Vystouplý okraj'],['dbl','Dvojitý okraj'],['pearl','Perličky'],['inlay','Vložka jinou barvou']].map(([k,n])=>`<option value="${k}" ${(it.fr||'')==k?'selected':''}>${n}</option>`).join('')}</select></label>`+(it.fr?R('tfg','Odsazení od kraje (mm)',.8,8,it.fg??1.8,.2)+(it.fr=='inlay'?'':R('tfw','Šířka linky (mm)',.5,3,it.fw??1,.1))+R('tft','Tloušťka zdobení (mm)',.4,2,it.ft??.8,.2)+`<label><span>Barva zdobení</span><input type="color" id="tfc" value="${it.fc||'#ffffff'}"></label>`:''):''}`;
 function right(){
   const it=sel;
   const parts=`<div id="list">${items.map(i=>`<button data-s="${i.id}" class="${i===sel?'on':''}">${i.label||i.kind}</button>`).join('')||'<p class="note">Zatím žádné díly.</p>'}</div>`;
-  const props=it?`${it.deco?DECUI(it):`<label><span>Barva</span><input type="color" id="ic" value="${it.color}"></label>`}${R('is','Velikost (mm)',10,150,it.size)}${R('ir','Otočení (°)',-180,180,it.rot)}${it.src?`<div class="seg" style="grid-template-columns:repeat(3,1fr)"><button data-ro="x">Otočit X</button><button data-ro="y">Otočit Y</button><button data-ro="f">Převrátit</button></div>`:R('it','Tloušťka (mm)',2,12,it.T,.5)}${R('ip','Zapuštění',0.5,maxP(),it.P,.1)}${R('iv','Vůle',0,.5,it.clr,.05)}${v.rcs>0?`<label class="chk"><input type="checkbox" id="cut" ${it.cut!==0?'checked':''}> Vyříznout cestu v okraji písmene</label><label class="chk"><input type="checkbox" id="clp" ${it.clip===1?'checked':''}> Oříznout přesah (místo vyříznutí)</label>`:''}${it.tag?TAGUI(it):OLUI(it)}<button id="del" class="wide danger">Smazat díl</button>`:`<p class="note">Vyber díl v seznamu, nebo na něj klikni v náhledu.</p>`;
+  const props=it?`${it.deco?DECUI(it):`<label><span>Barva</span><input type="color" id="ic" value="${it.color}"></label>`}${R('is','Velikost (mm)',10,150,it.size)}${R('ir','Otočení (°)',-180,180,it.rot)}${it.src?`<div class="seg" style="grid-template-columns:repeat(3,1fr)"><button data-ro="x">Otočit X</button><button data-ro="y">Otočit Y</button><button data-ro="f">Převrátit</button></div>`:R('it','Tloušťka (mm)',2,12,it.T,.5)}${R('ip','Zapuštění',0.5,+maxPi(it).toFixed(1),it.P,.1)}${R('iv','Vůle',0,.5,it.clr,.05)}${v.rcs>0?`<label class="chk"><input type="checkbox" id="cut" ${it.cut!==0?'checked':''}> Vyříznout cestu v okraji písmene</label><label class="chk"><input type="checkbox" id="clp" ${it.clip===1?'checked':''}> Oříznout přesah (místo vyříznutí)</label>`:''}${it.tag?TAGUI(it):OLUI(it)}<button id="del" class="wide danger">Smazat díl</button>`:`<p class="note">Vyber díl v seznamu, nebo na něj klikni v náhledu.</p>`;
   const L=`<button id="upl" class="wide" style="margin-top:0">Nahrát STL…</button><input type="file" id="stlf" accept=".stl" hidden>`+(lib.length?`<div class="lib">${lib.map(d=>`<div class="lt"><button data-lib="${d.id}" title="Přidat do návrhu"><img src="${d.thumb||''}" alt=""><b>${d.name}</b></button><button class="x" data-libdel="${d.id}" title="Odebrat z knihovny" aria-label="Odebrat">×</button></div>`).join('')}</div>`:`<p class="note">Knihovna je prázdná. Nahraný STL se tady uloží a příště ho jen přidáš do návrhu.</p>`);
   const E=`<label><span>Orientace</span><select id="ori"><option value="1" ${v.ori?'selected':''}>Čelem dolů (k tisku)</option><option value="0" ${v.ori?'':'selected'}>Jako v náhledu</option></select></label><p class="note">ZIP obsahuje samostatný STL pro každý díl a seznam dílů s barvami.</p><div id="msg"></div>`;
   const dtab=v.dcat||DCATS[0],DC=`<div class="seg" style="grid-template-columns:repeat(3,1fr)">${DCATS.map(c=>`<button data-dcat="${c}" class="${c==dtab?'on':''}">${c}</button>`).join('')}</div>${dtab=='Moje'?UDUI():''}<div class="lib">${DEKO.filter(d=>d.cat==dtab).map(d=>`<div class="lt"><button data-dk="${d.k}" title="${d.sub||'Přidat do návrhu'}"><img src="${dthumb(d)}" alt=""><b>${d.n}</b></button>${d.user?`<button class="x" data-udel="${d.k}" title="Odebrat z Moje" aria-label="Odebrat">×</button>`:''}</div>`).join('')}</div><p class="note">Každá dekorace je z vrstev v různých barvách (barvy změníš po kliknutí na díl). Zaoblený profil dělá z plochého dílu polštářek.</p>`;
@@ -764,6 +797,7 @@ const H={
  bd:e=>{v.bd=e.checked?1:0;panel();buildBoard()},bo:e=>{v.bo=+e.value;later(buildBoard)},bt:e=>{v.bt=+e.value;later(buildBoard)},bc:e=>{v.bc=e.value;bmesh.material.color.set(v.bc)},
  ol:e=>{sel.ol=e.checked?1:0;buildItem(sel);panel()},oo:e=>{sel.oo=+e.value;later(()=>{updRing(sel);laterB()})},ot:e=>{sel.ot=+e.value;later(()=>buildItem(sel))},oc:e=>{sel.oc=e.value;sel.rmesh.material.color.set(sel.oc)},
   lc:e=>{letter.material.color.set(v.lc=e.value);lid.material.color.set(v.lc)},
+ tfr:e=>{sel.fr=e.value;updRing(sel);laterB();panel()},tfg:e=>{sel.fg=+e.value;later(()=>{updRing(sel);laterB()})},tfw:e=>{sel.fw=+e.value;later(()=>{updRing(sel);laterB()})},tft:e=>{sel.ft=+e.value;later(()=>{updRing(sel);laterB()})},tfc:e=>{sel.fc=e.value;sel.fmesh.material.color.set(sel.fc)},
  ttx:e=>{sel.text=e.value;v.tx[sel.tag]=e.value;later(()=>buildItem(sel))},tsh:e=>{sel.shape=e.value;buildItem(sel);panel()},tpd:e=>{sel.pad=+e.value;later(()=>buildItem(sel))},
  nm:e=>{v.nm=e.value;items.filter(i=>i.kind=='Jméno').forEach(i=>later(()=>buildItem(i)))},
  nf:e=>{v.nf=e.value;items.filter(i=>i.kind=='Jméno').forEach(buildItem)},
@@ -850,7 +884,9 @@ async function exportZip(btn){
       if(!it.deco){const nm=`${k}${sfx}_${hex(it.color)}.stl`,inf=`${it.label||it.kind}, velikost ${it.size} mm, výška dílu ${h.toFixed(1)} mm`;
       if(rel)grp(nm,wp(it,loc,fT-eP),inf+', leží na čele');else add(nm,v.ori?loc.rotateY(Math.PI).translate(0,0,h):loc,inf+`, spodních ${it.P} mm zapadá do kapsy, tisk viditelnou stranou dolů`)}
       if(it.ol){const rg=geo(ringPaths(it),it.ot);if(rg){const rn=`${it.tag?'pozadi':'okraj'}_${k}${sfx}_${hex(it.oc)}.stl`,ri=`obrys k dílu ${it.label||it.kind}, odsazení ${it.oo} mm, tloušťka ${it.ot} mm`;
-        if(rel)grp(rn,wp(it,rg,fT),ri);else add(rn,v.ori?rg.rotateY(Math.PI).translate(0,0,it.ot):rg,ri+', lepí se na čelo kolem dílu')}}
+        if(rel)grp(rn,wp(it,rg,fT),ri);else add(rn,v.ori?rg.rotateY(Math.PI).translate(0,0,it.ot):rg,ri+', lepí se na čelo kolem dílu')}
+        if(it.tag&&it.fr){const ft=it.ft??.8,fg=geo(framePaths(it),ft);if(fg){const fn=`zdobeni_${k}${sfx}_${hex(it.fc||'#ffffff')}.stl`,fi=`zdobení podkladu ${it.label}, tloušťka ${ft} mm`;
+          if(rel)grp(fn,wp(it,fg.translate(0,0,it.ot),fT),fi);else add(fn,v.ori?fg.rotateY(Math.PI).translate(0,0,ft):fg,fi+', lepí se na podklad, tisk naplocho')}}}
     }
     if(v.bd){let P=boardPaths();if(v.key)P=paths(tree(P,CL.ClipType.ctDifference,khPaths(v.key.x,v.key.y)));const bg=geo(P,v.bt);
       if(bg){const bn=`podlozka_${hex(v.bc)}.stl`,bi=`podložka za návrhem, přesah ${v.bo} mm, tloušťka ${v.bt} mm`;
@@ -868,7 +904,7 @@ const fmtDate=t=>{try{return new Date(t).toLocaleString('cs-CZ',{day:'numeric',m
 const note=t=>{const m=document.getElementById('msg');if(m)m.textContent=t};
 const b64f=a=>{const u=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
 const unb64f=t=>{const s=atob(t),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Float32Array(u.buffer)};
-const SKIPK=new Set(['mesh','paths','bgp','sil','mg','layers','lm','rmesh','src','rimHit','h','geo']);
+const SKIPK=new Set(['mesh','paths','bgp','sil','mg','layers','lm','rmesh','fmesh','src','rimHit','h','geo']);
 let slots=[],autoMeta=null,loading=0,autoSig='',autoPrevDone=0,autoAtStart=false;
 function litData(){const im=lit.img,k=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.92)}
 function serDesign(full=true){
